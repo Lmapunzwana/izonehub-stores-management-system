@@ -1,0 +1,24 @@
+# Local/staging stack. Production: managed PostgreSQL, secrets from your platform, TLS at the load balancer.
+services:
+  db:
+    image: postgres:16
+    environment: { POSTGRES_PASSWORD: postgres, POSTGRES_DB: stores }
+    volumes: [ "pgdata:/var/lib/postgresql/data" ]
+    healthcheck: { test: ["CMD-SHELL", "pg_isready -U postgres"], interval: 5s, retries: 10 }
+  auth:
+    build: { context: .., dockerfile: deploy/Dockerfile, args: { CMD: auth } }
+    env_file: .env
+    environment: { ADDR: ":8081", DATABASE_URL: "postgres://postgres:postgres@db:5432/stores?sslmode=disable" }
+    depends_on: { db: { condition: service_healthy } }
+  stores:
+    build: { context: .., dockerfile: deploy/Dockerfile, args: { CMD: stores } }
+    env_file: .env
+    environment: { ADDR: ":8082", DATABASE_URL: "postgres://postgres:postgres@db:5432/stores?sslmode=disable", AUTH_URL: "http://auth:8081", RUN_WORKERS: "false" }
+    depends_on: [ auth ]
+  gateway:
+    build: { context: .., dockerfile: deploy/Dockerfile, args: { CMD: gateway } }
+    env_file: .env
+    environment: { ADDR: ":8080", AUTH_URL: "http://auth:8081", STORES_URL: "http://stores:8082" }
+    ports: [ "8080:8080" ]
+    depends_on: [ auth, stores ]
+volumes: { pgdata: {} }
