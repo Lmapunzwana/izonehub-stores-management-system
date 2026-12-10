@@ -12,9 +12,9 @@ const ROLES = [
   "SYSTEM_ADMINISTRATOR",
   "CENTRAL_STORE_MANAGER",
   "SITE_STORE_MANAGER",
+  "STORES_OFFICER",
   "PROCUREMENT_OFFICER",
-  "FINANCE",
-  "EXECUTIVE_MANAGEMENT",
+  "VIEWER",
 ];
 
 // backend/.../movement/MaterialRequestStatus.java: DRAFT, PENDING_APPROVAL,
@@ -141,6 +141,24 @@ function mapStockCount(c) {
 
 const asList = (res) => (Array.isArray(res) ? res : res?.content || []);
 
+// GET /api/reports/current-stock now returns the four-layer document
+// (docs/REPORT_STANDARD.md). Each record row is cells[] in the order:
+// store, code, item, category, uom, on hand, reserved, available, in transit, frozen, damaged.
+// The server caps a page at 200 rows, so page through until `total` is reached.
+export async function fetchStockRows() {
+  const out = [];
+  for (let page = 0; page < 50; page++) {
+    const doc = await apiFetch(`/api/reports/current-stock?size=200&page=${page}`);
+    const rows = doc?.records?.rows || [];
+    rows.forEach((r) => out.push({
+      store: r.cells[0], itemCode: r.cells[1], onHand: r.cells[5], reserved: r.cells[6],
+      available: r.cells[7], inTransit: r.cells[8], frozen: r.cells[9], damaged: r.cells[10],
+    }));
+    if (out.length >= (doc?.records?.total || 0) || rows.length === 0) break;
+  }
+  return out;
+}
+
 export function AppDataProvider({ children }) {
   const [items, setItems] = useState([]);
   const [expectedReceipts, setExpectedReceipts] = useState([]);
@@ -187,7 +205,7 @@ export function AppDataProvider({ children }) {
       apiFetch("/api/items?size=2000").catch(() => []),
       // GET /api/reports/current-stock — Item itself has no quantity field;
       // stock lives per-store in StoreInventory. This report joins the two.
-      apiFetch("/api/reports/current-stock").catch(() => []),
+      fetchStockRows().catch(() => []),
     ]);
     const stockRows = asList(fetchedStock);
     const stockByCode = {};
@@ -307,7 +325,7 @@ export function AppDataProvider({ children }) {
 
         // GET /api/auth/me returns assignedStoreId/assignedStoreName as flat
         // fields on the record (AuthDtos.MeResponse), not a nested object.
-        let sId = me.assignedStoreId || asList(openStoresResponse)[0]?.id || null;
+        let sId = (me.grants || []).find((g) => g.s)?.s || asList(openStoresResponse)[0]?.id || null;
         setDefaultStoreId(sId);
 
         // Only fetch endpoints the user's role is allowed to access.
@@ -324,12 +342,10 @@ export function AppDataProvider({ children }) {
           fetchedSuppliers,
           fetchedReturns,
           fetchedStockCounts,
-          fetchedBatches,
           fetchedAuditLog,
-          fetchedSupplierPerf,
         ] = await Promise.all([
           canManage ? apiFetch("/api/items?size=2000").catch(() => []) : Promise.resolve([]),
-          canManage ? apiFetch("/api/reports/current-stock").catch(() => []) : Promise.resolve([]),
+          canManage ? fetchStockRows().catch(() => []) : Promise.resolve([]),
           canManage ? apiFetch("/api/expected-receipts").catch(() => []) : Promise.resolve([]),
           canManage ? apiFetch("/api/material-requests").catch(() => []) : Promise.resolve([]),
           canManage ? apiFetch("/api/discrepancies").catch(() => []) : Promise.resolve([]),
@@ -338,10 +354,8 @@ export function AppDataProvider({ children }) {
           canManage ? apiFetch("/api/suppliers").catch(() => []) : Promise.resolve([]),
           canManage ? apiFetch("/api/returns").catch(() => []) : Promise.resolve([]),
           canManage ? apiFetch("/api/stock-counts").catch(() => []) : Promise.resolve([]),
-          canManage ? apiFetch("/api/batches").catch(() => []) : Promise.resolve([]),
           // Gated to SYSTEM_ADMINISTRATOR/CENTRAL_STORE_MANAGER on the backend.
           canViewReports ? apiFetch("/api/audit-log?size=100").catch(() => []) : Promise.resolve([]),
-          canViewReports ? apiFetch("/api/reports/supplier-performance").catch(() => []) : Promise.resolve([]),
         ]);
 
         const stockRows = asList(fetchedStock);
@@ -387,18 +401,17 @@ export function AppDataProvider({ children }) {
             fullName: u.fullName,
             email: u.email,
             roles: u.roles || [],
-            store: u.assignedStore?.name || "Unassigned",
+            store: (u.grants || []).map((g) => g.s).filter(Boolean).join(", ") || "All sites",
             active: u.active,
-            locked: u.locked,
+            lastLogin: u.lastLogin,
+            grants: u.grants || [],
             original: u,
           }))
         );
 
         setStockCounts(asList(fetchedStockCounts).map(mapStockCount));
         setReturnsList(asList(fetchedReturns).map(mapReturn));
-        setBatches(asList(fetchedBatches));
         setAuditLog(asList(fetchedAuditLog));
-        setSupplierPerformance(asList(fetchedSupplierPerf));
         lastFetchTimeRef.current = Date.now();
       } catch (e) {
         console.error("Failed to load application data", e);
@@ -436,6 +449,7 @@ export function AppDataProvider({ children }) {
       setExpectedReceipts(asList(updated).map(mapExpectedReceipt));
     } catch (e) {
       console.error(e);
+      throw e;
     }
   }
 
@@ -458,6 +472,7 @@ export function AppDataProvider({ children }) {
       setExpectedReceipts(asList(updated).map(mapExpectedReceipt));
     } catch (e) {
       console.error(e);
+      throw e;
     }
   }
 
@@ -609,6 +624,7 @@ export function AppDataProvider({ children }) {
       await refreshItems();
     } catch (e) {
       console.error(e);
+      throw e;
     }
   }
 
@@ -681,6 +697,7 @@ export function AppDataProvider({ children }) {
       );
     } catch (e) {
       console.error(e);
+      throw e;
     }
   }
 
@@ -757,6 +774,7 @@ export function AppDataProvider({ children }) {
       );
     } catch (e) {
       console.error(e);
+      throw e;
     }
   }
 
@@ -768,6 +786,7 @@ export function AppDataProvider({ children }) {
       setSuppliers(asList(updated));
     } catch (e) {
       console.error(e);
+      throw e;
     }
   }
 
@@ -778,39 +797,23 @@ export function AppDataProvider({ children }) {
       setSuppliers(asList(updated));
     } catch (e) {
       console.error(e);
+      throw e;
     }
   }
 
   // --- Users ---
   // POST /api/users requires roles as exact Role enum names
   // (e.g. "SYSTEM_ADMINISTRATOR") — Role.valueOf(...) throws on anything else.
-  async function addUser({ fullName, email, temporaryPassword, roles, assignedStoreId }) {
-    try {
-      const payload = {
-        fullName,
-        email,
-        temporaryPassword: temporaryPassword || "ChangeMe123!",
-        roles,
-        assignedStoreId: assignedStoreId || null,
-      };
-      await apiFetch("/api/users", { method: "POST", body: payload });
-      const updated = await apiFetch("/api/users");
-      setUsers(
-        asList(updated).map((u) => ({
-          id: u.id,
-          fullName: u.fullName,
-          email: u.email,
-          roles: u.roles || [],
-          store: u.assignedStore?.name || "Unassigned",
-          active: u.active,
-          locked: u.locked,
-          original: u,
-        }))
-      );
-    } catch (e) {
-      console.error(e);
-      throw e;
-    }
+  // POST /api/users sends an invitation email; nobody is ever given a password.
+  async function addUser({ fullName, email, grants }) {
+    const created = await apiFetch("/api/users", { method: "POST", body: { fullName, email, grants } });
+    const updated = await apiFetch("/api/users");
+    setUsers(asList(updated).map((u) => ({
+      id: u.id, fullName: u.fullName, email: u.email, roles: u.roles || [],
+      store: (u.grants || []).map((g) => g.s).filter(Boolean).join(", ") || "All sites",
+      active: u.active, lastLogin: u.lastLogin, grants: u.grants || [], original: u,
+    })));
+    return created;
   }
 
   // --- Stock Counts ---
@@ -895,7 +898,8 @@ export function AppDataProvider({ children }) {
     items,
     setItems,
     refreshItems,
-    refreshAll,
+    refreshAll: async () => { lastFetchTimeRef.current = 0; await refreshAll(); },
+    setUsers,
     addItem,
     updateItem,
     deactivateItem,

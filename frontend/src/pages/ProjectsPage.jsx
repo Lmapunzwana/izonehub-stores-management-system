@@ -1,239 +1,65 @@
-import { useState } from "react";
-import { useNavigate } from "react-router-dom";
-import { FolderPlus, ArrowRight, Lock, Trash2 } from "lucide-react";
-import CardHeader from "../components/CardHeader";
-import Badge from "../components/Badge";
-import { useAppData } from "../context/AppDataContext";
-import { useAppModal } from "../context/ModalContext";
+import { useMemo, useState } from "react";
+import { Plus, FileText, X } from "lucide-react";
 import { apiFetch } from "../api";
+import { useAppData } from "../context/AppDataContext";
+import { PageHeader, Button, LinkButton, Tabs, Input, Select, Field, Badge, DataTable, Split, Panel, Kv, useAction, tone } from "../components/ui";
 
 export default function ProjectsPage() {
-  const navigate = useNavigate();
-  const { projects, addProject, closeProject, stores, user } = useAppData();
-  const { showConfirm, showAlert } = useAppModal();
+  const { projects, stores, users, refreshAll } = useAppData();
+  const [tab, setTab] = useState("projects");
+  const [q, setQ] = useState("");
+  const [selId, setSelId] = useState(null);
+  const [mode, setMode] = useState("view");
+  const [form, setForm] = useState({ code: "", name: "", siteStoreId: "", budget: "" });
+  const [emp, setEmp] = useState("");
+  const { node, run, busy, clear } = useAction();
 
-  const isCentral = user?.roles?.includes("CENTRAL_STORE_MANAGER");
-  const isAdmin   = user?.roles?.includes("SYSTEM_ADMINISTRATOR");
-  const isSite    = user?.roles?.includes("SITE_STORE_MANAGER");
+  const rows = useMemo(() => projects.filter((p) => `${p.code} ${p.name} ${p.manager}`.toLowerCase().includes(q.toLowerCase())), [projects, q]);
+  const team = useMemo(() => projects.flatMap((p) => (p.original.assignedEmployees || []).map((e) => ({ id: `${p.id}-${e.id}`, employee: e.fullName, email: e.email, project: `${p.code} · ${p.name}` }))), [projects]);
+  const sel = projects.find((p) => p.id === selId);
+  const assigned = sel?.original?.assignedEmployees || [];
+  const set = (k) => (e) => setForm({ ...form, [k]: e.target.value });
+  const call = (method, path, msg) => run(async () => { await apiFetch(path, { method }); await refreshAll(); }, msg);
 
-  const canManage = isAdmin || isCentral;
+  const create = (e) => { e.preventDefault(); return run(async () => {
+    const p = await apiFetch("/api/projects", { method: "POST", body: { code: form.code.trim(), name: form.name.trim(), siteStoreId: form.siteStoreId, budgetCeiling: form.budget ? Number(form.budget) : undefined } });
+    await refreshAll(); setMode("view"); setSelId(p.id); setForm({ code: "", name: "", siteStoreId: "", budget: "" });
+  }, "Project created."); };
 
-  const openSiteStores = stores.filter(s => s.type === "SITE" && s.active);
-  const [showForm, setShowForm] = useState(false);
-  const [newProject, setNewProject] = useState({ code: "", name: "", budget: "", siteStoreId: "" });
-  const [showClosed, setShowClosed] = useState(false);
-  const [saving, setSaving] = useState(false);
+  const cols = [{ key: "code", label: "Code" }, { key: "name", label: "Project" }, { key: "site", label: "Site store", render: (p) => p.original.siteStore?.name || "—" }, { key: "manager", label: "Manager" },
+    { key: "budget", label: "Budget", right: true, render: (p) => Number(p.budget).toLocaleString() }, { key: "status", label: "Status", render: (p) => <Badge tone={p.status === "Active" ? "ok" : "info"}>{p.status}</Badge> }];
 
-  // Site managers only see projects for their assigned store
-  const visibleProjects = (() => {
-    const pool = isSite
-      ? projects.filter(p => p.original?.siteStore?.id === user?.assignedStoreId)
-      : projects;
-    return pool.filter(p => showClosed || p.status === "Active");
-  })();
-
-  async function onSaveNewProject() {
-    if (!newProject.code.trim() || !newProject.name.trim() || !newProject.siteStoreId) return;
-    setSaving(true);
-    try {
-      await addProject({
-        code:        newProject.code,
-        name:        newProject.name,
-        budget:      newProject.budget ? Number(newProject.budget) : undefined,
-        siteStoreId: newProject.siteStoreId,
-      });
-      setNewProject({ code: "", name: "", budget: "", siteStoreId: "" });
-      setShowForm(false);
-    } finally {
-      setSaving(false);
-    }
-  }
-
-  function deleteProject(id, name) {
-    showConfirm({
-      title: "Delete Project",
-      message: `Are you sure you want to permanently delete project "${name}"? This action cannot be undone.`,
-      type: "danger",
-      confirmText: "Yes, Delete",
-      onConfirm: async () => {
-        try {
-          await apiFetch(`/api/projects/${id}`, { method: "DELETE" });
-          window.location.reload();
-        } catch (e) {
-          showAlert({ title: "Delete Failed", message: e.message || "Failed to delete project", type: "danger" });
-        }
-      },
-    });
-  }
+  const panel = mode === "new" ? (
+    <Panel title="New project">
+      <form className="kv" style={{ gap: 14 }} onSubmit={create}>{node}
+        <Field label="Code" htmlFor="c"><Input id="c" required value={form.code} onChange={set("code")} /></Field>
+        <Field label="Project name" htmlFor="n"><Input id="n" required value={form.name} onChange={set("name")} /></Field>
+        <Field label="Site store" htmlFor="s"><Select id="s" required value={form.siteStoreId} onChange={set("siteStoreId")} placeholder="Choose…" options={stores.filter((s) => s.active !== false && s.type !== "CENTRAL").map((s) => ({ value: s.id, label: s.name }))} /></Field>
+        <Field label="Budget ceiling" htmlFor="b"><Input id="b" type="number" min="0" value={form.budget} onChange={set("budget")} /></Field>
+        <div className="row"><Button variant="primary" type="submit" busy={busy}>Create project</Button><Button type="button" onClick={() => setMode("view")}>Cancel</Button></div>
+      </form>
+    </Panel>
+  ) : sel ? (
+    <Panel title={sel.name}>{node}
+      <Kv rows={[["Code", sel.code], ["Site store", sel.original.siteStore?.name], ["Manager", sel.manager], ["Budget ceiling", Number(sel.budget).toLocaleString()], ["Status", sel.status]]} />
+      <b>Team</b>
+      <div className="kv">{assigned.length === 0 && <span className="muted">No one assigned yet.</span>}
+        {assigned.map((e) => <div key={e.id}><span>{e.fullName}</span><Button size="sm" aria-label={`Remove ${e.fullName}`} icon={X} busy={busy} onClick={() => call("DELETE", `/api/projects/${sel.id}/employees/${e.id}`, "Removed from the project.")} /></div>)}</div>
+      {users.length > 0 && <div className="row"><Select aria-label="Employee to add" value={emp} onChange={(e) => setEmp(e.target.value)} placeholder="Add employee…" options={users.filter((u) => u.active && !assigned.some((a) => a.id === u.id)).map((u) => ({ value: u.id, label: u.fullName }))} />
+        <Button disabled={!emp} busy={busy} onClick={async () => { await call("POST", `/api/projects/${sel.id}/employees/${emp}`, "Added to the project."); setEmp(""); }}>Add</Button></div>}
+      {sel.status === "Active" ? <Button variant="danger" busy={busy} onClick={() => window.confirm(`Close ${sel.name}?`) && call("PUT", `/api/projects/${sel.id}/close`, "Project closed.")}>Close project</Button> : <Button busy={busy} onClick={() => call("PUT", `/api/projects/${sel.id}/reopen`, "Project reopened.")}>Reopen project</Button>}
+    </Panel>
+  ) : <Panel title="Details"><p className="muted">Select a project to manage its team and status.</p></Panel>;
 
   return (
-    <div className="page">
-      <div className="card">
-        <CardHeader
-          title="Projects"
-          actions={canManage ? [
-            {
-              label: showForm ? "Close" : "Create Project",
-              icon: <FolderPlus size={16} />,
-              variant: "primary",
-              onClick: () => setShowForm(v => !v),
-            },
-          ] : []}
-        />
-
-        <div style={{ padding: "0 20px 10px 20px" }}>
-          <label style={{ display: "flex", alignItems: "center", gap: 8, cursor: "pointer", fontSize: 14, color: "var(--text-color, #1e293b)" }}>
-            <input
-              type="checkbox"
-              checked={showClosed}
-              onChange={e => setShowClosed(e.target.checked)}
-            />
-            Show closed projects
-          </label>
-        </div>
-
-        {showForm && canManage && (
-          <div className="form-grid" style={{ marginBottom: 20 }}>
-            <div>
-              <label>Project Code</label>
-              <input
-                className="input"
-                placeholder="RC-2026-015"
-                value={newProject.code}
-                onChange={e => setNewProject(f => ({ ...f, code: e.target.value }))}
-              />
-            </div>
-            <div>
-              <label>Project Name</label>
-              <input
-                className="input"
-                placeholder="Project name"
-                value={newProject.name}
-                onChange={e => setNewProject(f => ({ ...f, name: e.target.value }))}
-              />
-            </div>
-            <div>
-              <label>Site Store</label>
-              <select
-                className="input"
-                value={newProject.siteStoreId}
-                onChange={e => setNewProject(f => ({ ...f, siteStoreId: e.target.value }))}
-              >
-                <option value="">Select an open site store…</option>
-                {openSiteStores.map(s => (
-                  <option key={s.id} value={s.id}>{s.name} — {s.location}</option>
-                ))}
-              </select>
-              {openSiteStores.length === 0 && (
-                <p style={{ fontSize: 12, color: "#dc2626", marginTop: 4 }}>
-                  No open site stores available — create one under Stores first.
-                </p>
-              )}
-            </div>
-            <div>
-              <label>Budget Ceiling</label>
-              <input
-                className="input"
-                type="number"
-                placeholder="50000"
-                value={newProject.budget}
-                onChange={e => setNewProject(f => ({ ...f, budget: e.target.value }))}
-              />
-            </div>
-            <div className="full actions-row">
-              <button className="btn" onClick={() => setShowForm(false)}>Cancel</button>
-              <button
-                className="btn btn-primary"
-                onClick={onSaveNewProject}
-                disabled={!newProject.siteStoreId || !newProject.code.trim() || !newProject.name.trim() || saving}
-              >
-                {saving ? "Saving…" : "Save Project"}
-              </button>
-            </div>
-          </div>
-        )}
-
-        <table className="table">
-          <thead>
-            <tr>
-              <th>Project Code</th>
-              <th>Project Name</th>
-              <th>Site Store</th>
-              <th>Manager</th>
-              <th>Status</th>
-              <th></th>
-            </tr>
-          </thead>
-          <tbody>
-            {visibleProjects.map(p => (
-              <tr key={p.id}>
-                <td style={{ fontWeight: 600, fontFamily: "monospace" }}>{p.code}</td>
-                <td>{p.name}</td>
-                <td>
-                  {p.original.siteStore?.name}
-                  {p.original.siteStore && !p.original.siteStore.active && (
-                    <Badge type="default" style={{ marginLeft: 6 }}>
-                      <Lock size={11} style={{ verticalAlign: "-1px", marginRight: 3 }} />
-                      Closed
-                    </Badge>
-                  )}
-                </td>
-                <td>{p.manager || "—"}</td>
-                <td>
-                  <Badge type={p.status === "Active" ? "success" : "default"}>{p.status}</Badge>
-                </td>
-                <td>
-                  <div className="action-buttons">
-                    <button
-                      type="button"
-                      className="ch-btn ch-btn--outline"
-                      onClick={() => navigate(`/projects/${p.id}`)}
-                    >
-                      View Details
-                      <ArrowRight size={16} />
-                    </button>
-                    {p.status === "Active" && canManage && (
-                      <button
-                        type="button"
-                        className="ch-btn ch-btn--danger"
-                        onClick={() => {
-                          showConfirm({
-                            title: "Close Project",
-                            message: `Close "${p.name}"? Its site store will enter pending shutdown if no other active project uses it.`,
-                            type: "warning",
-                            confirmText: "Yes, Close",
-                            onConfirm: () => closeProject(p.id),
-                          });
-                        }}
-                      >
-                        Close Project
-                      </button>
-                    )}
-                    {isAdmin && (
-                      <button
-                        type="button"
-                        className="ch-btn ch-btn--danger"
-                        onClick={() => deleteProject(p.id, p.name)}
-                        title="Permanently delete project"
-                      >
-                        <Trash2 size={14} />
-                        Delete
-                      </button>
-                    )}
-                  </div>
-                </td>
-              </tr>
-            ))}
-            {visibleProjects.length === 0 && (
-              <tr>
-                <td colSpan={6} style={{ textAlign: "center", color: "#64748b" }}>
-                  {isSite ? "No projects assigned to your store." : "No projects yet."}
-                </td>
-              </tr>
-            )}
-          </tbody>
-        </table>
-      </div>
-    </div>
+    <Split panel={panel}>
+      <PageHeader title="Projects" sub="Projects, their teams and stock consumption"
+        actions={<><LinkButton to="/reports?type=project-consumption" icon={FileText}>Consumption report</LinkButton><Button variant="primary" icon={Plus} onClick={() => { clear(); setMode("new"); }}>New project</Button></>} />
+      <Tabs value={tab} onChange={setTab} tabs={[{ value: "projects", label: "Projects" }, { value: "team", label: "Team" }]} />
+      {tab === "projects" ? <>
+        <div style={{ width: 280 }}><Input aria-label="Search projects" placeholder="Search code, name or manager" value={q} onChange={(e) => setQ(e.target.value)} /></div>
+        <DataTable columns={cols} rows={rows} selectedKey={selId} onRowClick={(p) => { setSelId(p.id); setMode("view"); clear(); }} empty="No projects." />
+      </> : <DataTable columns={[{ key: "employee", label: "Employee" }, { key: "email", label: "Email" }, { key: "project", label: "Project" }]} rows={team} empty="No one is assigned to a project." />}
+    </Split>
   );
 }

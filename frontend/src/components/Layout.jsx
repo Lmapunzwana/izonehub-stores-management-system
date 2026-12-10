@@ -1,177 +1,91 @@
-import { Link, useLocation } from 'react-router-dom'
-import { useAppData } from '../context/AppDataContext'
+import { useState, useEffect } from "react";
+import { NavLink, Link, useNavigate, useLocation } from "react-router-dom";
+import { LayoutDashboard, Package, PackageCheck, ClipboardList, Undo2, ClipboardCheck, FolderKanban, Store, Users, ScrollText, CreditCard, ShieldCheck, ChevronsLeft, ArrowLeft, LogOut } from "lucide-react";
+import { useAppData } from "../context/AppDataContext";
+import { apiFetch } from "../api";
 
-import { useNavigate } from 'react-router-dom'
-import { apiFetch } from '../api'
+export const Logo = ({ size = 28 }) => (
+  <svg width={size} height={size * 0.86} viewBox="0 0 28 24" aria-hidden="true">
+    <g transform="translate(6 0) skewX(-22)"><rect width="9" height="10" rx="2" fill="#2a3bb5" /><rect x="12" width="9" height="10" rx="2" fill="#25b235" /><rect y="13" width="9" height="10" rx="2" fill="#25b235" /><rect x="12" y="13" width="9" height="10" rx="2" fill="#2a3bb5" /></g>
+  </svg>
+);
 
-import {
-  LayoutDashboard,
-  Package,
-  ArrowDownToLine,
-  Truck,
-  Undo2,
-  AlertOctagon,
-  ClipboardList,
-  Flame,
-  CheckSquare,
-  FolderKanban,
-  Store as StoreIcon,
-  Users,
-  UserCog,
-  CreditCard,
-  FileText,
-  BarChart3,
-  Download,
-  LayoutGrid
-} from 'lucide-react'
+const ADMIN = "SYSTEM_ADMINISTRATOR", CENTRAL = "CENTRAL_STORE_MANAGER", SITE = "SITE_STORE_MANAGER";
+const MANAGE = [ADMIN, CENTRAL, SITE], HQ = [ADMIN, CENTRAL];
 
-// Nav link groups, shown with visual section separators.
-// roles: which roles may see the link (omit for all roles).
-const NAV_GROUPS = [
-  {
-    section: "Overview",
-    links: [
-      { label: "Dashboard",         path: "/",                icon: LayoutDashboard, badge: null,              roles: ["SYSTEM_ADMINISTRATOR", "CENTRAL_STORE_MANAGER", "SITE_STORE_MANAGER"] },
-    ],
-  },
-  {
-    section: "Warehouse",
-    links: [
-      { label: "Items",             path: "/items",           icon: Package,         badge: "items",           roles: ["SYSTEM_ADMINISTRATOR", "CENTRAL_STORE_MANAGER", "SITE_STORE_MANAGER"] },
-      { label: "Stock by Store",    path: "/stock-by-store",  icon: LayoutGrid,      badge: null,              roles: ["SYSTEM_ADMINISTRATOR", "CENTRAL_STORE_MANAGER"] },
-      { label: "Expected Receipts", path: "/expected-receipts", icon: ArrowDownToLine, badge: "expectedReceipts", roles: ["SYSTEM_ADMINISTRATOR", "CENTRAL_STORE_MANAGER"] },
-      { label: "Issues & Dispatch", path: "/dispatch",        icon: Truck,           badge: "dispatch",        roles: ["SYSTEM_ADMINISTRATOR", "CENTRAL_STORE_MANAGER", "SITE_STORE_MANAGER"] },
-      { label: "Returns",           path: "/returns",         icon: Undo2,           badge: "returns",         roles: ["SYSTEM_ADMINISTRATOR", "CENTRAL_STORE_MANAGER", "SITE_STORE_MANAGER"] },
-      { label: "Discrepancies",     path: "/discrepancies",   icon: AlertOctagon,    badge: "discrepancies",   roles: ["SYSTEM_ADMINISTRATOR", "CENTRAL_STORE_MANAGER"] },
-    ],
-  },
-  {
-    section: "Operations",
-    links: [
-      { label: "Material Requests", path: "/material-requests", icon: ClipboardList, badge: "materialRequests" },
-      { label: "Consumption",       path: "/consumption",     icon: Flame,           badge: null,              roles: ["SYSTEM_ADMINISTRATOR", "SITE_STORE_MANAGER"] },
-      { label: "Stock Counts",      path: "/stock-counts",    icon: CheckSquare,     badge: "stockCounts",     roles: ["SYSTEM_ADMINISTRATOR", "CENTRAL_STORE_MANAGER", "SITE_STORE_MANAGER"] },
-    ],
-  },
-  {
-    section: "Projects",
-    links: [
-      { label: "Projects",          path: "/projects",        icon: FolderKanban,    badge: null,              roles: ["SYSTEM_ADMINISTRATOR", "CENTRAL_STORE_MANAGER", "SITE_STORE_MANAGER"] },
-    ],
-  },
-  {
-    section: "Administration",
-    links: [
-      { label: "Stores",            path: "/stores",          icon: StoreIcon,       badge: null,              roles: ["SYSTEM_ADMINISTRATOR", "CENTRAL_STORE_MANAGER"] },
-      { label: "Users",             path: "/users",           icon: Users,           badge: null,              roles: ["SYSTEM_ADMINISTRATOR", "CENTRAL_STORE_MANAGER"] },
-      { label: "Employees",         path: "/employees",       icon: UserCog,         badge: null },
-      { label: "Subscription",      path: "/subscription",    icon: CreditCard,      badge: null,              roles: ["SYSTEM_ADMINISTRATOR"] },
-      { label: "System Reset",      path: "/system-reset",    icon: AlertOctagon,    badge: null,              roles: ["SYSTEM_ADMINISTRATOR"] },
-      { label: "Audit Log",         path: "/audit-log",       icon: FileText,        badge: null,              roles: ["SYSTEM_ADMINISTRATOR", "CENTRAL_STORE_MANAGER"] },
-      { label: "Reports",           path: "/reports",         icon: BarChart3,       badge: null,              roles: ["SYSTEM_ADMINISTRATOR", "CENTRAL_STORE_MANAGER"] },
-    ],
-  },
-  {
-    section: "Account",
-    links: [
-      { label: "Change Password",   path: "/change-password", icon: UserCog,         badge: null },
-    ],
-  },
-]
+export const APP_NAV = [
+  { label: "Overview", items: [{ to: "/", text: "Dashboard", icon: LayoutDashboard, end: true }] },
+  { label: "Stock", items: [
+    { to: "/inventory", text: "Inventory", icon: Package, roles: MANAGE, badge: "items" },
+    { to: "/receiving", text: "Receiving", icon: PackageCheck, roles: HQ, badge: "expectedReceipts" },
+    { to: "/requests", text: "Requests & dispatch", icon: ClipboardList, roles: MANAGE, badge: "materialRequests" },
+    { to: "/returns", text: "Returns & discrepancies", icon: Undo2, roles: MANAGE, badge: "discrepancies" },
+    { to: "/stock-counts", text: "Stock counts", icon: ClipboardCheck, roles: MANAGE, badge: "stockCounts" },
+  ] },
+  { label: "Manage", items: [
+    { to: "/projects", text: "Projects", icon: FolderKanban, roles: MANAGE },
+    { to: "/stores", text: "Stores & suppliers", icon: Store, roles: HQ },
+  ] },
+];
+export const ADMIN_NAV = [
+  { label: "Access", items: [{ to: "/admin/people", text: "People & access", icon: Users, roles: HQ }] },
+  { label: "System", items: [
+    { to: "/admin/audit", text: "Audit trail", icon: ScrollText, roles: HQ },
+    { to: "/admin/system", text: "Billing & system", icon: CreditCard, roles: [ADMIN] },
+  ] },
+];
 
 export default function Layout({ children }) {
-  const location = useLocation()
-  const navigate = useNavigate()
-  const { badges, user, setUser, stores, defaultStoreId } = useAppData()
+  const { user, badges } = useAppData();
+  const nav = useNavigate();
+  const { pathname } = useLocation();
+  const [collapsed, setCollapsed] = useState(() => localStorage.getItem("nsv.sidebar") === "1");
+  useEffect(() => { localStorage.setItem("nsv.sidebar", collapsed ? "1" : "0"); }, [collapsed]);
+  const admin = pathname.startsWith("/admin");
+  const roles = user?.roles || [];
+  const can = (r) => !r || r.some((x) => roles.includes(x));
+  const groups = (admin ? ADMIN_NAV : APP_NAV).map((g) => ({ ...g, items: g.items.filter((i) => can(i.roles)) })).filter((g) => g.items.length);
 
-  const handleLogout = async () => {
-    try {
-      await apiFetch('/api/auth/logout', { method: 'POST' })
-    } catch(e) { console.error(e) }
-    setUser(null)
-    navigate('/login')
+  async function logout() {
+    try { await apiFetch("/api/auth/logout", { method: "POST" }); } catch { /* the cookies are cleared either way */ }
+    window.location.href = "/login";
   }
 
-  const userRoles = user?.roles || [];
-
-  function isLinkVisible(link) {
-    if (!link.roles) return true;
-    return link.roles.some(r => userRoles.includes(r));
-  }
-
-  const defaultStore = stores?.find(s => s.id === defaultStoreId);
-  
-  let operatingAs = "Stores Management";
-  if (user?.assignedStore) {
-    operatingAs = `Operating as: ${user.assignedStore.type === 'CENTRAL' ? 'Central Warehouse' : 'Site Store'} (${user.assignedStore.name})`;
-  } else if (defaultStore) {
-    operatingAs = `Operating as: ${defaultStore.type === 'CENTRAL' ? 'Central Warehouse' : 'Site Store'} (${defaultStore.name})`;
-  }
+  const link = (i) => {
+    const n = i.badge ? badges?.[i.badge] : 0;
+    return (
+      <NavLink key={i.to} to={i.to} end={i.end} className={({ isActive }) => `nav-link ${isActive ? "active" : ""}`} aria-label={i.text} title={collapsed ? i.text : undefined}>
+        <i.icon size={18} aria-hidden="true" /><span className="nav-text">{i.text}</span>
+        {n > 0 && i.badge !== "items" && <span className="nav-count">{n}</span>}
+      </NavLink>
+    );
+  };
 
   return (
-    <div className="app-shell">
-      <aside className="sidebar">
-        <div className="logo" style={{ padding: '16px', textAlign: 'center' }}>
-          <img src="/logo.jpeg" alt="Stores Management Logo" style={{ maxWidth: '100%', height: 'auto', maxHeight: '60px', objectFit: 'contain' }} />
-        </div>
-        {NAV_GROUPS.map(({ section, links }) => {
-          const visible = links.filter(isLinkVisible);
-          if (visible.length === 0) return null;
-          return (
-            <div key={section}>
-              <div style={{ padding: '8px 16px 4px 16px', fontSize: 10, fontWeight: 700, letterSpacing: '0.08em', color: '#94a3b8', textTransform: 'uppercase' }}>
-                {section}
-              </div>
-              {visible.map(({ label, path, icon: Icon, badge }) => {
-                const count = badge ? badges[badge] : 0;
-                return (
-                  <Link
-                    key={path}
-                    to={path}
-                    className={location.pathname === path || (path !== '/' && location.pathname.startsWith(path)) ? 'nav-link active' : 'nav-link'}
-                  >
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                      {Icon && <Icon size={18} />}
-                      <span>{label}</span>
-                    </div>
-                    {count > 0 && <span className="nav-badge">{count}</span>}
-                  </Link>
-                );
-              })}
+    <div className="app">
+      <aside className={`sidebar ${collapsed ? "collapsed" : ""}`}>
+        <div className="brand"><Logo /><span className="brand-text">{admin ? "NSV Admin" : "NSV Stores"}</span></div>
+        <nav aria-label="Main">
+          {admin && <div className="nav-group"><Link to="/" className="nav-link"><ArrowLeft size={18} aria-hidden="true" /><span className="nav-text">Back to app</span></Link></div>}
+          {groups.map((g) => (
+            <div className="nav-group" key={g.label}>
+              <div className="nav-label">{g.label}</div>
+              {g.items.map(link)}
             </div>
-          );
-        })}
-
-        <div style={{ padding: '8px 16px 4px 16px', fontSize: 10, fontWeight: 700, letterSpacing: '0.08em', color: '#94a3b8', textTransform: 'uppercase' }}>
-          Resources
+          ))}
+        </nav>
+        <div className="side-foot">
+          {!admin && can(HQ) && <Link to="/admin/people" className="nav-link"><ShieldCheck size={18} aria-hidden="true" /><span className="nav-text">Administration</span></Link>}
+          <button className="nav-btn" onClick={logout}><LogOut size={18} aria-hidden="true" /><span className="nav-text">Sign out</span></button>
+          <button className="nav-btn" onClick={() => setCollapsed(!collapsed)} aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"} aria-expanded={!collapsed}>
+            <ChevronsLeft size={18} aria-hidden="true" style={{ transform: collapsed ? "rotate(180deg)" : "none" }} /><span className="nav-text">Collapse</span>
+          </button>
         </div>
-        <a
-          href="https://media.nsv.co.zw/training/NSV_Stores_Training_Videos.zip"
-          className="nav-link"
-          style={{ display: 'flex', alignItems: 'center', gap: '8px' }}
-        >
-          <Download size={18} />
-          <span>Training Videos</span>
-        </a>
       </aside>
-
-      <div className="content-shell">
-        <header className="topbar">
-          <div className="topbar-title">{operatingAs}</div>
-          <div className="role-switcher" style={{ display: 'flex', alignItems: 'center', gap: '16px' }}>
-            <span className="topbar-user" style={{ fontWeight: 600 }}>
-              {user?.email?.split('@')[0] || "User"}
-              <span style={{ fontWeight: 400, opacity: 0.7, marginLeft: '8px', fontSize: '0.85em' }}>
-                ({user?.roles[0]?.replace(/_/g, " ")})
-              </span>
-            </span>
-            <button onClick={handleLogout} className="btn btn-outline" style={{ padding: '4px 12px', fontSize: '0.9em' }}>
-              Logout
-            </button>
-          </div>
-        </header>
-        <main className="content">{children}</main>
+      <div className="main">
+        <div className="topbar"><span>{user?.fullName}</span><span aria-hidden="true">·</span><span>{(user?.roles || []).map((r) => r.replace(/_/g, " ").toLowerCase()).join(", ")}</span></div>
+        <div className="content">{children}</div>
       </div>
     </div>
-  )
+  );
 }

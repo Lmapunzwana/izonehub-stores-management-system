@@ -1,38 +1,25 @@
 import { Routes, Route } from "react-router-dom";
 import Layout from "./components/Layout";
-import Dashboard from "./pages/Dashboard";
-import ItemsPage from "./pages/ItemsPage";
-import StockByStorePage from "./pages/StockByStorePage";
-import ConsumptionPage from "./pages/ConsumptionPage";
-import ExpectedReceiptsPage from "./pages/ExpectedReceiptsPage";
-import MaterialRequestsPage from "./pages/MaterialRequestsPage";
-import AddItemToRequestPage from "./pages/AddItemToRequestPage";
-import DispatchPage from "./pages/DispatchPage";
-import ProjectsPage from "./pages/ProjectsPage";
-import ProjectDetailsPage from "./pages/ProjectDetailsPage";
-import EmployeesPage from "./pages/EmployeesPage";
-import UsersPage from "./pages/UsersPage";
-import SuppliersPage from "./pages/SuppliersPage";
-import SupplierPerformancePage from "./pages/SupplierPerformancePage";
-import ReturnsPage from "./pages/ReturnsPage";
-import DiscrepanciesPage from "./pages/DiscrepanciesPage";
-import StockCountsPage from "./pages/StockCountsPage";
-import BatchSerialTrackingPage from "./pages/BatchSerialTrackingPage";
-import AuditLogPage from "./pages/AuditLogPage";
-import ReportsPage from "./pages/ReportsPage";
-import ConfirmGRNPage from "./pages/ConfirmGRNPage";
-import AddItemPage from "./pages/AddItemPage";
-import StoresPage from "./pages/StoresPage";
-import UnauthorizedPage from "./pages/errors/UnauthorizedPage";
-import ForbiddenPage from "./pages/errors/ForbiddenPage";
-import NotFoundPage from "./pages/errors/NotFoundPage";
-import ServerErrorPage from "./pages/errors/ServerErrorPage";
-import RequireRole from "./components/RequireRole";
 import RequireAuth from "./components/RequireAuth";
+import RequireRole from "./components/RequireRole";
 import LoginPage from "./pages/LoginPage";
-import SubscriptionPage from "./pages/SubscriptionPage";
-import ChangePasswordPage from "./pages/ChangePasswordPage";
-import SystemResetPage from "./pages/SystemResetPage";
+import Dashboard from "./pages/Dashboard";
+import InventoryPage from "./pages/InventoryPage";
+import ReceivingPage from "./pages/ReceivingPage";
+import RequestsPage from "./pages/RequestsPage";
+import ReturnsPage from "./pages/ReturnsPage";
+import StockCountsPage from "./pages/StockCountsPage";
+import ProjectsPage from "./pages/ProjectsPage";
+import StoresPage from "./pages/StoresPage";
+import ReportsPage from "./pages/ReportsPage";
+import PeoplePage from "./pages/PeoplePage";
+import AuditPage from "./pages/AuditPage";
+import SystemPage from "./pages/SystemPage";
+import { ErrorPage } from "./pages/ErrorPage";
+
+const ADMIN = "SYSTEM_ADMINISTRATOR", CENTRAL = "CENTRAL_STORE_MANAGER", SITE = "SITE_STORE_MANAGER";
+const MANAGE = [ADMIN, CENTRAL, SITE], HQ = [ADMIN, CENTRAL];
+const guard = (roles, el) => <RequireRole role={roles}>{el}</RequireRole>;
 
 export default function App() {
   return (
@@ -43,121 +30,21 @@ export default function App() {
           <Layout>
             <Routes>
               <Route path="/" element={<Dashboard />} />
-              <Route path="/items" element={
-                <RequireRole role={["SYSTEM_ADMINISTRATOR", "CENTRAL_STORE_MANAGER", "SITE_STORE_MANAGER"]}>
-                  <ItemsPage />
-                </RequireRole>
-              } />
-              <Route path="/stock-by-store" element={
-                <RequireRole role={["SYSTEM_ADMINISTRATOR", "CENTRAL_STORE_MANAGER"]}>
-                  <StockByStorePage />
-                </RequireRole>
-              } />
-              <Route path="/consumption" element={
-                <RequireRole role={["SYSTEM_ADMINISTRATOR", "SITE_STORE_MANAGER"]}>
-                  <ConsumptionPage />
-                </RequireRole>
-              } />
-              <Route path="/items/add-item" element={
-                <RequireRole role={["SYSTEM_ADMINISTRATOR", "CENTRAL_STORE_MANAGER"]}>
-                  <AddItemPage />
-                </RequireRole>
-              } />
-              <Route path="/items/edit-item/:id" element={
-                <RequireRole role={["SYSTEM_ADMINISTRATOR", "CENTRAL_STORE_MANAGER"]}>
-                  <AddItemPage />
-                </RequireRole>
-              } />
-              <Route path="/expected-receipts" element={
-                <RequireRole role={["SYSTEM_ADMINISTRATOR", "CENTRAL_STORE_MANAGER"]}>
-                  <ExpectedReceiptsPage />
-                </RequireRole>
-              } />
-              <Route path="/material-requests" element={
-                <RequireRole role={["SYSTEM_ADMINISTRATOR", "CENTRAL_STORE_MANAGER", "SITE_STORE_MANAGER"]}>
-                  <MaterialRequestsPage />
-                </RequireRole>
-              } />
-              <Route path="/material-requests/add-item" element={
-                <RequireRole role={["SYSTEM_ADMINISTRATOR", "CENTRAL_STORE_MANAGER", "SITE_STORE_MANAGER"]}>
-                  <AddItemToRequestPage />
-                </RequireRole>
-              } />
-              <Route path="/dispatch" element={
-                <RequireRole role={["SYSTEM_ADMINISTRATOR", "CENTRAL_STORE_MANAGER", "SITE_STORE_MANAGER"]}>
-                  <DispatchPage />
-                </RequireRole>
-              } />
-              <Route path="/projects" element={
-                <RequireRole role={["SYSTEM_ADMINISTRATOR", "CENTRAL_STORE_MANAGER", "SITE_STORE_MANAGER"]}>
-                  <ProjectsPage />
-                </RequireRole>
-              } />
-              <Route path="/projects/:id" element={
-                <RequireRole role={["SYSTEM_ADMINISTRATOR", "CENTRAL_STORE_MANAGER", "SITE_STORE_MANAGER"]}>
-                  <ProjectDetailsPage />
-                </RequireRole>
-              } />
-              <Route path="/employees" element={
-                <RequireRole role={["SYSTEM_ADMINISTRATOR", "CENTRAL_STORE_MANAGER"]}>
-                  <EmployeesPage />
-                </RequireRole>
-              } />
-              <Route path="/users" element={
-                <RequireRole role={["SYSTEM_ADMINISTRATOR", "CENTRAL_STORE_MANAGER"]}>
-                  <UsersPage />
-                </RequireRole>
-              } />
-              <Route path="/stores" element={
-                <RequireRole role={["SYSTEM_ADMINISTRATOR", "CENTRAL_STORE_MANAGER"]}>
-                  <StoresPage />
-                </RequireRole>
-              } />
-              <Route path="/system-reset" element={
-                <RequireRole role="SYSTEM_ADMINISTRATOR">
-                  <SystemResetPage />
-                </RequireRole>
-              } />
-              <Route path="/subscription" element={
-                <RequireRole role="SYSTEM_ADMINISTRATOR">
-                  <SubscriptionPage />
-                </RequireRole>
-              } />
-              <Route path="/change-password" element={<ChangePasswordPage />} />
-              <Route path="/returns" element={
-                <RequireRole role={["SYSTEM_ADMINISTRATOR", "CENTRAL_STORE_MANAGER", "SITE_STORE_MANAGER"]}>
-                  <ReturnsPage />
-                </RequireRole>
-              } />
-              <Route path="/discrepancies" element={
-                <RequireRole role={["SYSTEM_ADMINISTRATOR", "CENTRAL_STORE_MANAGER", "SITE_STORE_MANAGER"]}>
-                  <DiscrepanciesPage />
-                </RequireRole>
-              } />
-              <Route path="/stock-counts" element={
-                <RequireRole role={["SYSTEM_ADMINISTRATOR", "CENTRAL_STORE_MANAGER", "SITE_STORE_MANAGER"]}>
-                  <StockCountsPage />
-                </RequireRole>
-              } />
-              <Route path="/audit-log" element={
-                <RequireRole role={["SYSTEM_ADMINISTRATOR", "CENTRAL_STORE_MANAGER"]}>
-                  <AuditLogPage />
-                </RequireRole>
-              } />
-              <Route path="/reports" element={
-                <RequireRole role={["SYSTEM_ADMINISTRATOR", "CENTRAL_STORE_MANAGER"]}>
-                  <ReportsPage />
-                </RequireRole>
-              } />
-              <Route path="/confirm-grn" element={
-                <RequireRole role={["SYSTEM_ADMINISTRATOR", "CENTRAL_STORE_MANAGER"]}>
-                  <ConfirmGRNPage />
-                </RequireRole>
-              } />
-              <Route path="/401" element={<UnauthorizedPage />} />
-              <Route path="/403" element={<ForbiddenPage />} />
-              <Route path="/500" element={<ServerErrorPage />} />
-              <Route path="*" element={<NotFoundPage />} />
+              <Route path="/inventory" element={guard(MANAGE, <InventoryPage />)} />
+              <Route path="/receiving" element={guard(HQ, <ReceivingPage />)} />
+              <Route path="/requests" element={guard(MANAGE, <RequestsPage />)} />
+              <Route path="/returns" element={guard(MANAGE, <ReturnsPage />)} />
+              <Route path="/stock-counts" element={guard(MANAGE, <StockCountsPage />)} />
+              <Route path="/projects" element={guard(MANAGE, <ProjectsPage />)} />
+              <Route path="/stores" element={guard(HQ, <StoresPage />)} />
+              <Route path="/reports" element={guard(HQ, <ReportsPage />)} />
+              <Route path="/admin/people" element={guard(HQ, <PeoplePage />)} />
+              <Route path="/admin/audit" element={guard(HQ, <AuditPage />)} />
+              <Route path="/admin/system" element={guard([ADMIN], <SystemPage />)} />
+              <Route path="/401" element={<ErrorPage code={401} />} />
+              <Route path="/403" element={<ErrorPage code={403} />} />
+              <Route path="/500" element={<ErrorPage code={500} />} />
+              <Route path="*" element={<ErrorPage code={404} />} />
             </Routes>
           </Layout>
         </RequireAuth>

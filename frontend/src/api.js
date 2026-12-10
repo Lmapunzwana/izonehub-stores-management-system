@@ -13,15 +13,18 @@ function readCookie(name) {
   return match ? decodeURIComponent(match[1]) : null;
 }
 
+// Mirrors csrfExempt in platform-go/internal/gateway/gateway.go. There are no passwords any more:
+// sign-in is POST /api/auth/otp/request then /api/auth/otp/verify (or a magic link, or Google/Microsoft).
 const CSRF_EXEMPT_PATHS = [
-  "/api/auth/login",
+  "/api/auth/otp/",
+  "/api/auth/magic/confirm",
   "/api/auth/refresh",
   "/api/auth/logout",
-  "/api/auth/forgot-password",
-  "/api/auth/reset-password",
 ];
+const AUTH_PATHS = ["/api/auth/otp/", "/api/auth/refresh", "/api/auth/magic", "/api/auth/oidc/"];
+const isAuthPath = (u) => AUTH_PATHS.some((p) => u.includes(p));
 
-const API_BASE = import.meta.env.VITE_API_BASE_URL || "https://api-stores.nsv.co.zw";
+export const API_BASE = import.meta.env.VITE_API_BASE_URL ?? "https://api-stores.nsv.co.zw";
 
 export async function apiFetch(url, options = {}) {
   const fullUrl = url.startsWith("http") ? url : `${API_BASE}${url}`;
@@ -39,6 +42,9 @@ export async function apiFetch(url, options = {}) {
     headers: {
       "Content-Type": "application/json",
       ...(needsCsrf ? { "X-XSRF-TOKEN": readCookie("XSRF-TOKEN") || "" } : {}),
+      // One key per user action. A retry of the same request (e.g. after a token refresh) replays the first
+      // response instead of moving stock twice. See docs/FRONTEND_CHANGES.md.
+      ...(needsCsrf ? { "Idempotency-Key": (crypto.randomUUID && crypto.randomUUID()) || String(Date.now()) + Math.random() } : {}),
       ...options.headers,
     },
   };
@@ -50,7 +56,7 @@ export async function apiFetch(url, options = {}) {
   let response = await fetch(fullUrl, mergedOptions);
 
   // Intercept 401 Unauthorized for token refresh
-  if ((response.status === 401 || response.status === 403) && !url.includes('/api/auth/login') && !url.includes('/api/auth/refresh')) {
+  if ((response.status === 401 || response.status === 403) && !isAuthPath(url)) {
     if (!refreshPromise) {
       refreshPromise = fetch(`${API_BASE}/api/auth/refresh`, { method: 'POST', credentials: 'include' }).finally(() => {
         refreshPromise = null;
@@ -71,7 +77,7 @@ export async function apiFetch(url, options = {}) {
   }
 
   if (!response.ok) {
-    if (response.status === 401 && !url.includes('/api/auth/login')) {
+    if (response.status === 401 && !isAuthPath(url)) {
       if (window.location.pathname !== '/login') {
         window.location.href = '/login';
       }
@@ -96,3 +102,26 @@ export async function apiFetch(url, options = {}) {
     return text;
   }
 }
+
+export const qs = (params) => {
+  const u = new URLSearchParams();
+  Object.entries(params || {}).forEach(([k, v]) => { if (v !== undefined && v !== null && v !== "") u.set(k, v); });
+  const s = u.toString();
+  return s ? `?${s}` : "";
+};
+
+/** Fetch a PDF/CSV and hand it to the browser as a download. */
+export async function downloadFile(url, filename) {
+  const blob = await apiFetch(url);
+  if (!(blob instanceof Blob)) throw new Error("The server did not return a file.");
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
+
+/** Best human message from an API error body ({message}|{error}|{detail}). */
+export const errText = (e) => (e && (e.message || e.error || e.detail)) || "Something went wrong. Please try again.";
